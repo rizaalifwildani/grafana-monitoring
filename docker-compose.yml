@@ -1,0 +1,93 @@
+services:
+  influxdb:
+    image: influxdb:2.7
+    container_name: monitoring_influxdb
+    ports:
+      - "3352:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=Admin@123
+      - DOCKER_INFLUXDB_INIT_ORG=my-org
+      - DOCKER_INFLUXDB_INIT_BUCKET=telegraf
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=8370da7d-0b95-43f2-b03c-fd7ba968874b
+      - INFLUXD_HTTP_BIND_ADDRESS=:8086
+      - INFLUXD_HTTP_FLUX_ENABLED=true
+      - INFLUXD_HTTP_AUTH_ENABLED=true
+      - INFLUXD_HTTP_V1_COMPATIBILITY=true
+      - DOCKER_INFLUXDB_INIT_RETENTION=720h   # 30 hari
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    networks:
+      - monitoring
+
+  telegraf:
+    image: telegraf:latest
+    container_name: monitoring_telegraf
+    depends_on:
+      - influxdb
+    user: root
+    entrypoint: "telegraf"
+    volumes:
+      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: monitoring_grafana
+    ports:
+      - "3353:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=Admin@123
+      # Uncomment for deployment with subpath
+      # - GF_SERVER_ROOT_URL=http://your.domain/grafana
+      # - GF_SERVER_SERVE_FROM_SUB_PATH=true
+    volumes:
+      - grafana-storage:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./dashboards:/etc/grafana/dashboards/
+    networks:
+      - monitoring
+
+  loki:
+    image: grafana/loki:latest
+    container_name: monitoring_loki
+    ports:
+      - "3354:3100"
+    volumes:
+      - ./loki/loki_config.yml:/etc/loki/loki_config.yml
+      - loki-data:/loki
+    command: -config.file=/etc/loki/loki_config.yml
+    networks:
+      - monitoring
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: grafana-alloy
+    command: run /etc/alloy/config.alloy # Simplified command
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy
+      # Mount Docker socket to allow Alloy to discover and scrape container logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - loki
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+    driver: bridge
+
+volumes:
+  influxdb-data:
+  grafana-storage:
+  loki-data:

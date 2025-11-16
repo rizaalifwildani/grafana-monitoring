@@ -1,0 +1,31 @@
+// Discover Docker containers and extract metadata
+discovery.docker "linux" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// Relabel to create a cleaner service_name label
+discovery.relabel "logs_integrations_docker" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex = "/(.*)"
+    target_label = "service_name"
+  }
+}
+
+// Scrape logs from Docker containers and apply relabeling
+loki.source.docker "default" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.docker.linux.targets
+  labels     = {"platform" = "docker"}
+  relabel_rules = discovery.relabel.logs_integrations_docker.rules
+  forward_to = [loki.write.local.receiver]
+}
+
+// Write logs to the Loki service
+loki.write "local" {
+    endpoint {
+        url = "http://monitoring_loki:3100/loki/api/v1/push"
+    }
+}

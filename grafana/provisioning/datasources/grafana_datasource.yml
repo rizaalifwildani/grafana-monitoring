@@ -1,0 +1,20 @@
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    type: influxdb
+    access: proxy
+    url: http://monitoring_influxdb:8086
+    jsonData:
+      version: Flux
+      organization: my-org
+      defaultBucket: telegraf
+      tlsSkipVerify: true
+    secureJsonData:
+      token: 8370da7d-0b95-43f2-b03c-fd7ba968874b
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://monitoring_loki:3100
+    jsonData:
+      maxLines: 1000
